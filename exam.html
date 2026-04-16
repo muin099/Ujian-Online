@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Ujian Berlangsung...</title>
+  <link rel="stylesheet" href="css/main.css" />
+  <style>
+    /* ---- No scrollbar on body during exam ---- */
+    body { overflow: hidden; user-select: none; -webkit-user-select: none; }
+
+    /* ---- Layout ---- */
+    .exam-layout {
+      height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      grid-template-columns: 1fr 280px;
+      grid-template-areas:
+        "header  header"
+        "main    sidebar"
+        "nav-bar nav-bar";
+      position: relative; z-index: 1;
+    }
+
+    /* ---- Header ---- */
+    .exam-header {
+      grid-area: header;
+      background: rgba(7,7,17,0.95);
+      border-bottom: 1px solid var(--border-subtle);
+      backdrop-filter: blur(20px);
+      padding: 0.75rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .exam-info { flex: 1; min-width: 0; }
+    .exam-title {
+      font-size: 1rem; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .exam-student { font-size: 0.78rem; color: var(--text-muted); }
+
+    /* ---- Timer ---- */
+    .timer-block {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: rgba(124,58,237,0.12);
+      border: 1px solid rgba(124,58,237,0.25);
+      border-radius: 10px;
+      padding: 0.5rem 1rem;
+    }
+
+    .timer-icon { font-size: 1.1rem; }
+    .timer-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--accent-light);
+      min-width: 80px;
+      text-align: center;
+      transition: color 0.3s;
+    }
+    .timer-value.warning { color: var(--warning); }
+    .timer-value.danger  { color: var(--danger); animation: blink 1s infinite; }
+
+    @keyframes blink { 50% { opacity: 0.5; } }
+
+    /* ---- Warning Badge ---- */
+    .warning-badge {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.4rem 0.8rem;
+      border-radius: 100px;
+      background: var(--warning-dim);
+      color: var(--warning);
+      border: 1px solid rgba(245,158,11,0.3);
+      opacity: 0.4;
+      transition: all 0.3s;
+    }
+
+    .warning-badge.danger {
+      background: var(--danger-dim);
+      color: var(--danger);
+      border-color: rgba(239,68,68,0.4);
+      opacity: 1;
+      animation: blink 1s ease infinite;
+    }
+
+    /* ---- Progress Strip ---- */
+    .progress-strip {
+      height: 3px;
+      background: var(--border-subtle);
+      position: relative;
+    }
+
+    .progress-strip-fill {
+      position: absolute; left: 0; top: 0; height: 100%;
+      background: var(--gradient);
+      transition: width 0.4s ease;
+    }
+
+    /* ---- Main Content ---- */
+    .exam-main {
+      grid-area: main;
+      overflow-y: auto;
+      padding: 2rem 2rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .q-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.25rem;
+    }
+
+    .q-num {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .q-answered-badge {
+      font-size: 0.78rem;
+      color: var(--success);
+      font-weight: 500;
+    }
+
+    .question-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 2rem;
+      margin-bottom: 1.5rem;
+      flex: 1;
+    }
+
+    #q-text {
+      font-size: 1.05rem;
+      line-height: 1.75;
+      color: var(--text-primary);
+    }
+
+    /* ---- Options ---- */
+    .options-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .option-btn {
+      display: flex;
+      align-items: flex-start;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.95rem;
+      text-align: left;
+      cursor: pointer;
+      transition: var(--transition);
+      width: 100%;
+      line-height: 1.55;
+    }
+
+    .option-btn:hover:not(.selected) {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .option-btn.selected {
+      border-color: var(--accent);
+      background: linear-gradient(135deg, rgba(124,58,237,0.2), rgba(37,99,235,0.15));
+      box-shadow: 0 0 0 2px var(--accent-dim);
+    }
+
+    .opt-letter {
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.8rem;
+      flex-shrink: 0;
+      transition: var(--transition);
+    }
+
+    .option-btn.selected .opt-letter {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .opt-text { flex: 1; }
+
+    /* ---- Nav Controls ---- */
+    .exam-controls {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+      padding-top: 1rem;
+    }
+
+    .btn-nav {
+      padding: 0.75rem 1.5rem;
+      border-radius: var(--radius-md);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: var(--transition);
+      border: 1px solid var(--border-medium);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-family: inherit;
+    }
+
+    .btn-nav:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      border-color: var(--accent);
+    }
+
+    .btn-nav:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    .btn-nav-next {
+      flex: 1;
+      background: var(--gradient-btn);
+      border: none;
+      color: #fff;
+      box-shadow: 0 4px 15px rgba(124,58,237,0.3);
+    }
+
+    .btn-nav-next:hover:not(:disabled) {
+      box-shadow: 0 6px 20px rgba(124,58,237,0.5);
+      transform: translateY(-1px);
+    }
+
+    .btn-nav-next.submit-btn {
+      background: linear-gradient(135deg, #059669, #10b981);
+      box-shadow: 0 4px 15px rgba(16,185,129,0.35);
+    }
+
+    /* ---- Sidebar ---- */
+    .exam-sidebar {
+      grid-area: sidebar;
+      background: rgba(255,255,255,0.02);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 1.25rem 1rem 0.75rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .sidebar-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    #q-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      padding: 0.75rem;
+      align-content: flex-start;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .nav-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      border: 1.5px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.06);
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .nav-dot:hover:not(.active):not(.answered) {
+      border-color: rgba(255,255,255,0.3);
+      background: rgba(255,255,255,0.12);
+      color: var(--text-primary);
+    }
+
+    /* Sudah dijawab = HIJAU */
+    .nav-dot.answered {
+      background: rgba(16,185,129,0.25);
+      border-color: #10b981;
+      color: #6ee7b7;
+    }
+
+    /* Soal aktif = AMBER/ORANGE */
+    .nav-dot.active {
+      background: #d97706;
+      border-color: #f59e0b;
+      color: #fff;
+      box-shadow: 0 0 8px rgba(245,158,11,0.6);
+      transform: scale(1.1);
+    }
+
+    /* Aktif + sudah dijawab = amber tetap (aktif prioritas) */
+    .nav-dot.active.answered {
+      background: #d97706;
+      border-color: #f59e0b;
+      color: #fff;
+    }
+
+    .sidebar-legend {
+      padding: 0.75rem 1rem;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .legend-item {
+      display: flex; align-items: center; gap: 0.5rem;
+      font-size: 0.72rem; color: var(--text-muted);
+    }
+
+    .legend-dot {
+      width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0;
+    }
+
+    /* ---- Modals ---- */
+    .warning-modal-box {
+      border: 2px solid rgba(245,158,11,0.5);
+      background: #1a1200;
+    }
+
+    .confirm-modal-box { max-width: 400px; }
+
+    /* ---- Force Overlay ---- */
+    #force-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.92);
+      backdrop-filter: blur(16px);
+      z-index: 9999;
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 1rem; text-align: center; padding: 2rem;
+      opacity: 0; visibility: hidden;
+      transition: all 0.4s ease;
+    }
+
+    #force-overlay.show { opacity: 1; visibility: visible; }
+    #force-overlay .fo-icon { font-size: 4rem; margin-bottom: 0.5rem; }
+    #force-overlay h2 { font-size: 1.8rem; color: var(--danger); }
+    #force-overlay p  { color: var(--text-secondary); font-size: 1rem; max-width: 380px; }
+    #force-overlay .fo-reason { color: var(--text-primary); margin-top: 0.5rem; }
+
+    /* ---- Responsive mobile ---- */
+    @media (max-width: 768px) {
+      .exam-layout {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto 1fr auto;
+        grid-template-areas:
+          "header"
+          "sidebar"
+          "main"
+          "nav-bar";
+      }
+
+      .exam-header {
+        display: grid;
+        grid-template-columns: auto auto;
+        grid-template-areas:
+          "info info"
+          "warning timer";
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+      }
+      .exam-info { grid-area: info; min-width: 0; }
+      .exam-student { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #warning-badge { grid-area: warning; align-self: center; justify-self: start; }
+      .timer-block { grid-area: timer; justify-self: end; }
+
+      .exam-sidebar {
+        border-left: none;
+        border-bottom: 1px solid var(--border-subtle);
+        max-height: 180px;
+      }
+
+      #q-nav {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+        gap: 6px;
+        padding: 0.75rem;
+      }
+
+      .sidebar-legend { display: none; }
+
+      .exam-main { padding: 1rem; }
+      .question-card { padding: 1.25rem; }
+      #q-text { font-size: 0.95rem; }
+
+      .timer-value { font-size: 1.3rem; }
+
+      body { overflow-y: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-dots"></div>
+  <div id="toast-container"></div>
+
+  <!-- Start Exam Overlay (Fullscreen Enforcer) -->
+  <div id="start-overlay" style="position:fixed; inset:0; background:var(--bg-card); z-index:10000; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2rem; text-align:center;">
+    <div style="font-size:3rem; margin-bottom:1rem;">🔒</div>
+    <h2 style="font-size:1.6rem; margin-bottom:1rem;">Mode Keamanan Aktif</h2>
+    <p style="color:var(--text-secondary); margin-bottom:2rem; max-width:400px; line-height:1.6;">
+      Ujian ini mewajibkan mode <strong>Layar Penuh (Full Screen)</strong>.<br>
+      Jika Anda keluar dari layar penuh atau membuka aplikasi lain, peringatan pelanggaran akan dicatat otomatis.
+    </p>
+    <button class="btn btn-primary" id="btn-start-fullscreen" style="font-size:1.1rem; padding:1rem 2.5rem; border-radius:100px;">Masuk Layar Penuh & Mulai</button>
+  </div>
+
+  <!-- Force Submit Overlay -->
+  <div id="force-overlay">
+    <div class="fo-icon">⚠️</div>
+    <h2>Ujian Dikumpulkan</h2>
+    <p class="fo-reason">Waktu ujian habis atau batas pelanggaran tercapai.</p>
+    <p style="margin-top:0.5rem; font-size:0.85rem;">Mengalihkan halaman...</p>
+  </div>
+
+  <!-- Warning Modal -->
+  <div class="modal-overlay" id="warning-modal">
+    <div class="modal-box warning-modal-box">
+      <div class="modal-icon modal-icon-warning">⚠️</div>
+      <h3 style="text-align:center; color: var(--warning); margin-bottom:0.75rem;">
+        Peringatan <span id="wm-count">?</span> dari <span id="wm-max">?</span>
+      </h3>
+      <p id="wm-message" style="text-align:center; color:var(--text-secondary); margin-bottom:0.5rem;"></p>
+      <p style="text-align:center; font-size:0.85rem; color:var(--danger);">
+        ⚡ Sisa <strong><span id="wm-remaining">?</span></strong> kali lagi → ujian dikumpulkan paksa!
+      </p>
+      <div style="margin-top:1.5rem; text-align:center;">
+        <div class="spinner" style="margin:0 auto;"></div>
+        <p style="font-size:0.78rem; color:var(--text-muted); margin-top:0.5rem;">Menutup otomatis...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Submit Modal -->
+  <div class="modal-overlay" id="confirm-modal">
+    <div class="modal-box confirm-modal-box">
+      <div class="modal-icon modal-icon-warning" style="font-size:1.5rem;">📤</div>
+      <h3 style="text-align:center; margin-bottom:0.75rem;">Kumpulkan Ujian?</h3>
+      <p style="text-align:center; color:var(--text-secondary); font-size:0.9rem; margin-bottom:1.25rem;">
+        Anda masih memiliki <strong style="color:var(--warning)"><span id="conf-unanswered">0</span></strong> soal
+        belum dijawab dari total <strong><span id="conf-total">0</span></strong> soal.
+        Setelah dikumpulkan, Anda tidak bisa mengubah jawaban.
+      </p>
+      <div style="display:flex; gap:0.75rem; justify-content:center;">
+        <button class="btn btn-ghost" onclick="window.__exam.closeConfirm()">Kembali</button>
+        <button class="btn btn-success" onclick="window.__exam.submit()">✅ Ya, Kumpulkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exam Layout -->
+  <div class="exam-layout">
+
+    <!-- Header -->
+    <header class="exam-header">
+      <div class="exam-info">
+        <div class="exam-title" id="exam-title">Memuat ujian...</div>
+        <div class="exam-student" id="exam-student"></div>
+      </div>
+
+      <div id="warning-badge" class="warning-badge">⚠ 0/3 Peringatan</div>
+
+      <div class="timer-block">
+        <span class="timer-icon">⏱</span>
+        <span class="timer-value" id="timer-display">80:00</span>
+      </div>
+    </header>
+
+    <!-- Progress bar -->
+    <div class="progress-strip" style="grid-column: 1 / -1;">
+      <div class="progress-strip-fill" id="progress-bar" style="width:0%"></div>
+    </div>
+
+    <!-- Sidebar -->
+    <aside class="exam-sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-title">Navigasi Soal</div>
+        <div id="answered-count" class="text-xs text-muted" style="margin-top:0.25rem;">0 / 0 dijawab</div>
+      </div>
+      <div id="q-nav"></div>
+      <div class="sidebar-legend">
+        <div class="legend-item">
+          <div class="legend-dot" style="background:#d97706; border:1.5px solid #f59e0b;"></div>
+          <span>Soal aktif</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:rgba(16,185,129,0.25); border:1.5px solid #10b981;"></div>
+          <span>Sudah dijawab</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:rgba(255,255,255,0.06); border:1.5px solid rgba(255,255,255,0.12);"></div>
+          <span>Belum dijawab</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="exam-main">
+      <div class="q-meta">
+        <span class="q-num" id="q-progress">Soal 1 / ?</span>
+        <span class="q-answered-badge" id="answered-count-2"></span>
+      </div>
+
+      <div class="question-card">
+        <p id="q-text">Memuat soal...</p>
+        <div class="divider"></div>
+        <div class="options-grid" id="q-options"></div>
+      </div>
+
+      <div class="exam-controls">
+        <button class="btn-nav" id="btn-prev" onclick="window.__exam.prev()">← Sebelumnya</button>
+        <button class="btn-nav btn-nav-next" id="btn-next" onclick="window.__exam.next()">Berikutnya →</button>
+      </div>
+    </main>
+
+  </div><!-- /exam-layout -->
+
+  <script src="js/config.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/exam.js"></script>
+  <script>
+    // ---- Init Exam ----
+    (function() {
+      const session = Storage.getSession();
+      if (!session) {
+        window.location.href = 'index.html';
+        return;
+      }
+
+      const exam = Storage.getExam(session.examId);
+      if (!exam || !exam.isActive) {
+        alert('Ujian tidak tersedia. Silakan login ulang.');
+        window.location.href = 'index.html';
+        return;
+      }
+
+      if (exam.questions.length === 0) {
+        alert('Ujian belum memiliki soal.');
+        window.location.href = 'index.html';
+        return;
+      }
+
+      // Populate header info
+      document.getElementById('exam-title').textContent = exam.name;
+      document.getElementById('exam-student').textContent =
+        `${session.name} · ${session.nim} · ${session.prodi} · Kelas ${session.kelas || '-'}`;
+
+      // Set warning badge max
+      document.getElementById('warning-badge').textContent =
+        `⚠ 0/${exam.warningLimit || 3} Peringatan`;
+
+      // Create exam engine
+      const engine = new ExamEngine(exam, session);
+      window.__exam = engine;
+
+      // Restore progress if page was reloaded or browser crashed
+      const progressKey = 'exam_progress_' + session.nim + '_' + session.examId;
+      const saved = (() => {
+        try { return JSON.parse(localStorage.getItem(progressKey)); } catch(e) { return null; }
+      })();
+
+      if (saved && saved.startTime) {
+        engine.restoreProgress(saved);
+      }
+
+      // Handle Fullscreen Start
+      const overlay = document.getElementById('start-overlay');
+      const startBtn = document.getElementById('btn-start-fullscreen');
+      let isStarted = false;
+
+      startBtn.addEventListener('click', () => {
+        const el = document.documentElement;
+        // Request Fullscreen
+        if (el.requestFullscreen) {
+          el.requestFullscreen().catch(()=>console.warn("Fullscreen diblokir"));
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        } else if (el.msRequestFullscreen) {
+          el.msRequestFullscreen();
+        }
+
+        // Hide overlay
+        overlay.style.display = 'none';
+        
+        // Only start engine once
+        if (!isStarted) {
+          isStarted = true;
+          engine.start();
+        }
+        
+        // Listen to exit fullscreen events natively
+        document.addEventListener('fullscreenchange', handleExitFullscreen);
+        document.addEventListener('webkitfullscreenchange', handleExitFullscreen);
+        document.addEventListener('mozfullscreenchange', handleExitFullscreen);
+        document.addEventListener('MSFullscreenChange', handleExitFullscreen);
+      });
+
+      function handleExitFullscreen() {
+        if (!document.fullscreenElement && !document.webkitIsFullScreen && !document.mozFullScreen && !document.msFullscreenElement) {
+          // They exited Fullscreen!
+          if (!window.__exam.isSubmitted) {
+            window.__exam.addWarning('fullscreen', 'Keluar dari mode Layar Penuh dilarang!');
+            // Push them back to the overlay so they must click again
+            overlay.style.display = 'flex';
+          }
+        }
+      }
+
+    })();
+  </script>
+</body>
+</html>

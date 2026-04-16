@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Sistem Ujian Online — Login peserta ujian" />
+  <title>Ujian Online — Login Mahasiswa</title>
+  <link rel="stylesheet" href="css/main.css" />
+  <style>
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1.5rem;
+      position: relative; z-index: 1;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 2.5rem;
+      backdrop-filter: blur(24px);
+      box-shadow: var(--shadow-card);
+      animation: fadeUp 0.5s ease both;
+    }
+
+    .login-card h2 { font-size: 1.5rem; margin-bottom: 0.35rem; }
+    .login-card .sub { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 2rem; }
+
+    .no-exam-msg {
+      text-align: center;
+      padding: 2rem;
+      color: var(--text-secondary);
+    }
+    .no-exam-msg .icon { font-size: 2.5rem; margin-bottom: 0.75rem; }
+  </style>
+</head>
+<body>
+  <div class="bg-dots"></div>
+  <div class="bg-glow"></div>
+  <div id="toast-container"></div>
+
+  <div class="login-wrap">
+    <div class="login-card">
+        <div class="brand">
+          <div class="brand-icon">📝</div>
+          <div class="brand-text">
+            <div class="brand-name">Ujian Online</div>
+            <div class="brand-sub">Portal Mahasiswa</div>
+          </div>
+        </div>
+
+        <h2>Masuk ke Ujian</h2>
+        <p class="sub">Isi data diri Anda dengan benar untuk memulai ujian</p>
+
+        <div id="form-container">
+          <div id="sync-loading" class="hidden" style="text-align:center; padding:2rem;">
+            <div class="spinner" style="width:28px;height:28px;border-width:3px; margin:0 auto 0.75rem;"></div>
+            <p class="text-muted text-sm">Menyinkronkan data ujian...</p>
+          </div>
+
+          <div id="no-exam" class="no-exam-msg hidden">
+            <div class="icon">📭</div>
+            <strong>Belum ada ujian yang tersedia</strong>
+            <p style="margin-top:0.5rem; font-size:0.85rem;">Silakan hubungi dosen Anda untuk informasi jadwal ujian.</p>
+          </div>
+
+          <form id="login-form" onsubmit="handleLogin(event)">
+            <div class="form-group">
+              <label class="form-label" for="exam-select">🎓 Pilih Ujian</label>
+              <select class="form-control" id="exam-select" required>
+                <option value="">— Pilih mata kuliah/ujian —</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="nim">🪪 NIM (Nomor Induk Mahasiswa)</label>
+              <input class="form-control" type="text" id="nim" placeholder="Contoh: 20210001"
+                     required maxlength="20" autocomplete="off" />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="nama">👤 Nama Lengkap</label>
+              <input class="form-control" type="text" id="nama" placeholder="Sesuai KTP / KTM"
+                     required maxlength="80" autocomplete="off" />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="prodi">🏢 Program Studi</label>
+              <select class="form-control" id="prodi" required>
+                <option value="">— Pilih Program Studi —</option>
+                <option value="Pendidikan Agama Islam">Pendidikan Agama Islam (PAI)</option>
+                <option value="Pendidikan Islam Anak Usia Dini">Pendidikan Islam Anak Usia Dini (PIAUD)</option>
+                <option value="Tadris Bahasa Inggris">Tadris Bahasa Inggris (TBI)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="kelas">🅰️ Kelas</label>
+              <select class="form-control" id="kelas" required>
+                <option value="">— Pilih Kelas —</option>
+                <option value="A">Kelas A</option>
+                <option value="B">Kelas B</option>
+                <option value="C">Kelas C</option>
+                <option value="D">Kelas D</option>
+                <option value="E">Kelas E</option>
+                <option value="F">Kelas F</option>
+                <option value="ICP">ICP (International Class Program)</option>
+              </select>
+            </div>
+
+            <div id="already-taken-msg" class="alert alert-warning hidden" style="margin-bottom:1rem;">
+              ⚠️ Anda sudah mengikuti ujian ini. Setiap mahasiswa hanya boleh mengikuti ujian satu kali.
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-start">
+              🚀 Mulai Ujian
+            </button>
+
+            <p class="text-center text-muted text-xs" style="margin-top:1rem;">
+              Dengan memulai ujian, Anda menyetujui bahwa jawaban ini adalah murni hasil pemikiran sendiri.
+            </p>
+          </form>
+        </div>
+
+        <div class="divider"></div>
+        <div class="text-center">
+          <a href="admin/index.html" class="text-muted text-sm" style="text-decoration:none;">
+            🔐 Panel Admin Dosen
+          </a>
+        </div>
+      </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/storage.js"></script>
+  <script>
+    // ---- Init ----
+    async function init() {
+      // Tampilkan loading, sembunyikan form sementara
+      document.getElementById('sync-loading').classList.remove('hidden');
+      document.getElementById('login-form').classList.add('hidden');
+
+      // Sync dari GAS terlebih dahulu
+      await Storage.syncFromGAS();
+
+      // Selesai loading
+      document.getElementById('sync-loading').classList.add('hidden');
+
+      const activeExams = Storage.getActiveExams();
+      const select = document.getElementById('exam-select');
+
+      if (!activeExams.length) {
+        document.getElementById('no-exam').classList.remove('hidden');
+        return;
+      }
+
+      document.getElementById('login-form').classList.remove('hidden');
+
+      activeExams.forEach(exam => {
+        const opt = document.createElement('option');
+        opt.value = exam.id;
+        opt.textContent = `${exam.name} (${exam.questions.length} soal, ${exam.duration} menit)`;
+        select.appendChild(opt);
+      });
+
+      // Auto-select if only 1 exam
+      if (activeExams.length === 1) {
+        select.value = activeExams[0].id;
+      }
+
+      // Check if student already took exam
+      select.addEventListener('change', checkAlreadyTaken);
+      document.getElementById('nim').addEventListener('input', checkAlreadyTaken);
+    }
+
+    function checkAlreadyTaken() {
+      const examId = document.getElementById('exam-select').value;
+      const nim = document.getElementById('nim').value.trim();
+      const msg = document.getElementById('already-taken-msg');
+      const btn = document.getElementById('btn-start');
+
+      if (examId && nim && Storage.hasStudentTakenExam(nim, examId)) {
+        msg.classList.remove('hidden');
+        btn.disabled = true;
+      } else {
+        msg.classList.add('hidden');
+        btn.disabled = false;
+      }
+    }
+
+    // ---- Handle Login ----
+    function handleLogin(e) {
+      e.preventDefault();
+
+      const examId = document.getElementById('exam-select').value;
+      const nim    = document.getElementById('nim').value.trim();
+      const name   = document.getElementById('nama').value.trim();
+      const prodi  = document.getElementById('prodi').value;
+      const kelas  = document.getElementById('kelas').value;
+
+      if (!examId || !nim || !name || !prodi || !kelas) {
+        showToast('❗ Lengkapi semua data terlebih dahulu.', 'danger');
+        return;
+      }
+
+      const exam = Storage.getExam(examId);
+      if (!exam) {
+        showToast('❌ Ujian tidak ditemukan.', 'danger');
+        return;
+      }
+
+      if (!exam.isActive) {
+        showToast('⛔ Ujian ini sudah ditutup.', 'danger');
+        return;
+      }
+
+      if (Storage.hasStudentTakenExam(nim, examId)) {
+        showToast('❌ Anda sudah mengikuti ujian ini.', 'danger');
+        return;
+      }
+
+      if (exam.questions.length === 0) {
+        showToast('⚠️ Ujian belum memiliki soal. Hubungi dosen Anda.', 'warning');
+        return;
+      }
+
+      // Navigate to exam page logic
+      const proceedToExam = () => {
+        // Save session
+        Storage.setSession({ examId, nim, name, prodi, kelas });
+        const btn = document.getElementById('btn-start');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner"></span> Memulai...';
+
+        setTimeout(() => {
+          window.location.href = 'exam.html';
+        }, 800);
+      };
+
+      // Register Service Worker and Request Notification
+      if ('serviceWorker' in navigator && 'Notification' in window) {
+        navigator.serviceWorker.register('sw.js').then(reg => {
+          if (Notification.permission === "default") {
+            Notification.requestPermission().then(() => proceedToExam());
+          } else {
+            proceedToExam();
+          }
+        }).catch(() => proceedToExam());
+      } else {
+        proceedToExam();
+      }
+    }
+
+    // ---- Toast (simple) ----
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toast-container');
+      const t = document.createElement('div');
+      t.className = `toast toast-${type}`;
+      t.textContent = msg;
+      c.appendChild(t);
+      requestAnimationFrame(() => t.classList.add('show'));
+      setTimeout(() => {
+        t.classList.remove('show');
+        setTimeout(() => t.remove(), 400);
+      }, 4000);
+    }
+
+    init();
+  </script>
+</body>
+</html>
